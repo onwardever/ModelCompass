@@ -1,0 +1,154 @@
+name: modelcompass
+
+x-mysql-health: &mysql-health
+  test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+  interval: 5s
+  timeout: 5s
+  retries: 30
+  start_period: 20s
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: modelcompass_root
+      MYSQL_DATABASE: modelcompass
+      MYSQL_USER: modelcompass
+      MYSQL_PASSWORD: modelcompass
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck: *mysql-health
+
+  app:
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    environment:
+      MODELCOMPASS_HOST: 0.0.0.0
+      MODELCOMPASS_PORT: 8000
+      MODELCOMPASS_DATABASE_URL: mysql+pymysql://modelcompass:modelcompass@db:3306/modelcompass
+      MODELCOMPASS_LOG_LEVEL: INFO
+      MODELCOMPASS_HEALTH_MONITOR_ENABLED: ${MODELCOMPASS_HEALTH_MONITOR_ENABLED:-true}
+      MODELCOMPASS_HEALTH_MONITOR_CONCURRENCY: ${MODELCOMPASS_HEALTH_MONITOR_CONCURRENCY:-4}
+      MODELCOMPASS_HEALTH_MONITOR_POLL_SECONDS: ${MODELCOMPASS_HEALTH_MONITOR_POLL_SECONDS:-5}
+    ports:
+      - "${MODELCOMPASS_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/model-compass/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  db-test:
+    image: mysql:8.0
+    profiles: ["test"]
+    environment:
+      MYSQL_ROOT_PASSWORD: test_root
+      MYSQL_DATABASE: modelcompass_test
+      MYSQL_USER: modelcompass_test
+      MYSQL_PASSWORD: modelcompass_test
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck: *mysql-health
+
+  backend-test:
+    build:
+      context: .
+      target: backend-test
+    profiles: ["test"]
+    environment:
+      MODELCOMPASS_DATABASE_URL: mysql+pymysql://modelcompass_test:modelcompass_test@db-test:3306/modelcompass_test
+      MODELCOMPASS_TEST_DATABASE_URL: mysql+pymysql://modelcompass_test:modelcompass_test@db-test:3306/modelcompass_test
+    depends_on:
+      db-test:
+        condition: service_healthy
+
+  frontend-test:
+    build:
+      context: ./frontend
+      target: test
+    profiles: ["test"]
+
+  db-e2e:
+    image: mysql:8.0
+    profiles: ["e2e"]
+    environment:
+      MYSQL_ROOT_PASSWORD: e2e_root
+      MYSQL_DATABASE: modelcompass_e2e
+      MYSQL_USER: modelcompass_e2e
+      MYSQL_PASSWORD: modelcompass_e2e
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck: *mysql-health
+
+  app-e2e:
+    build:
+      context: .
+      target: runtime
+    profiles: ["e2e"]
+    environment:
+      MODELCOMPASS_HOST: 0.0.0.0
+      MODELCOMPASS_PORT: 8000
+      MODELCOMPASS_DATABASE_URL: mysql+pymysql://modelcompass_e2e:modelcompass_e2e@db-e2e:3306/modelcompass_e2e
+      MODELCOMPASS_LOG_LEVEL: INFO
+    ports:
+      - "127.0.0.1:28081:8000"
+    depends_on:
+      db-e2e:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/model-compass/healthz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+  fake-model:
+    build:
+      context: .
+      target: runtime
+    profiles: ["e2e"]
+    entrypoint: ["python", "-u", "-c"]
+    command:
+      - |
+        import json
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                payload = json.dumps({"choices": [{"message": {"role": "assistant", "content": "pong"}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *args):
+                pass
+
+        HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+
+  e2e:
+    build:
+      context: ./frontend
+      target: e2e
+    profiles: ["e2e"]
+    environment:
+      E2E_BASE_URL: http://app-e2e:8000/model-compass
+    depends_on:
+      app-e2e:
+        condition: service_healthy
+      fake-model:
+        condition: service_started
+
+volumes:
+  db_data:

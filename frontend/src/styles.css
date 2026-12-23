@@ -1,0 +1,174 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 1024px;
+  background: #f4f6fa;
+}
+.app-shell {
+  min-height: 100vh;
+}
+.app-sider {
+  position: relative;
+  border-right: 1px solid #e8ebf0;
+  background: #fff !important;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 88px;
+  padding: 20px 24px;
+  color: #172b4d;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #155eef;
+  color: white;
+  font-size: 22px;
+  font-weight: 800;
+}
+.brand strong,
+.brand small {
+  display: block;
+}
+.brand strong {
+  font-size: 17px;
+  letter-spacing: -0.3px;
+}
+.brand small {
+  margin-top: 3px;
+  color: #8492a6;
+  font-size: 12px;
+}
+.app-sider .ant-menu {
+  border-inline-end: 0 !important;
+  padding: 0 12px;
+}
+.app-sider .ant-menu-item {
+  margin-block: 8px;
+}
+.sider-footer {
+  position: absolute;
+  bottom: 24px;
+  width: 100%;
+  text-align: center;
+  color: #9aa5b1;
+  font-size: 12px;
+}
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 88px;
+  padding: 16px 32px;
+  background: #fff;
+  border-bottom: 1px solid #e8ebf0;
+}
+.app-header h4 {
+  margin: 0 0 4px;
+}
+.app-content {
+  padding: 28px 32px 40px;
+}
+.page-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+.page-heading h2 {
+  margin: 0 0 6px;
+}
+.page-card {
+  border: 1px solid #e8ebf0;
+  box-shadow: 0 3px 12px rgb(23 43 77 / 4%);
+}
+.table-toolbar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.table-toolbar .ant-input-affix-wrapper {
+  max-width: 320px;
+}
+.url-cell {
+  display: block;
+  max-width: 330px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mono {
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 12px;
+}
+.json-editor {
+  font-family: "SFMono-Regular", Consolas, monospace !important;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.json-preview {
+  max-height: calc(100vh - 260px);
+  overflow: auto;
+  margin: 0;
+  padding: 20px;
+  border-radius: 8px;
+  background: #101828;
+  color: #e4e7ec;
+  font:
+    13px/1.65 "SFMono-Regular",
+    Consolas,
+    monospace;
+}
+.preview-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.form-section-title {
+  margin: 12px 0 16px;
+  color: #475467;
+  font-size: 13px;
+  font-weight: 600;
+}
+.w-full {
+  width: 100%;
+}
+.modal-footer-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.probe-result-alert {
+  margin-top: 16px;
+}
+.health-notice {
+  margin-bottom: 16px;
+}
+.health-actions {
+  margin-bottom: 16px;
+}
+.health-policy-form {
+  row-gap: 12px;
+}
+.health-policy-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.health-detail-cell {
+  max-width: 220px;
+}
+.health-hint {
+  font-size: 11px;
+}

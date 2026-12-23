@@ -1,0 +1,82 @@
+[project]
+name = "modelcompass"
+version = "0.1.1"
+description = "Python client and runtime config provider for ModelCompass model profile management"
+readme = { file = "README.md", content-type = "text/markdown" }
+requires-python = ">=3.10"
+license = "Apache-2.0"
+authors = [{ name = "onwardever" }]
+keywords = ["modelcompass", "llm", "model-configuration", "model-profiles", "ai", "sdk"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+    "httpx>=0.28,<1",
+    "pydantic>=2.7,<3",
+    "typing-extensions>=4.12,<5",
+]
+
+[project.optional-dependencies]
+openai = ["openai>=1.50"]
+
+[project.urls]
+Homepage = "https://github.com/onwardever/ModelCompass"
+Repository = "https://github.com/onwardever/ModelCompass"
+Documentation = "https://github.com/onwardever/ModelCompass/blob/main/docs/10-python-sdk.md"
+Issues = "https://github.com/onwardever/ModelCompass/issues"
+
+[dependency-groups]
+dev = [
+    "build>=1.2,<2",
+    "mypy>=1.14,<2",
+    "openai>=1.50",
+    "pytest>=8.0,<10",
+    "pytest-cov>=6,<8",
+    "respx>=0.22,<1",
+    "ruff>=0.9,<1",
+]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["modelcompass*"]
+
+[tool.setuptools.package-data]
+modelcompass = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers --cov=modelcompass --cov-branch --cov-report=term-missing --cov-fail-under=85"
+markers = [
+    "integration: live tests against a running ModelCompass server (requires MODELCOMPASS_LIVE_TEST=1)",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RET", "ARG"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ARG"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+mypy_path = ["src"]
+plugins = ["pydantic.mypy"]
+exclude = [".venv", "build"]

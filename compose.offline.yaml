@@ -1,0 +1,49 @@
+name: modelcompass
+
+services:
+  db:
+    image: mysql:8.0
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-modelcompass_root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-modelcompass}
+      MYSQL_USER: ${MYSQL_USER:-modelcompass}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-modelcompass}
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  app:
+    image: modelcompass:0.5.0
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      MODELCOMPASS_HOST: 0.0.0.0
+      MODELCOMPASS_PORT: 8000
+      MODELCOMPASS_DATABASE_URL: mysql+pymysql://${MYSQL_USER:-modelcompass}:${MYSQL_PASSWORD:-modelcompass}@db:3306/${MYSQL_DATABASE:-modelcompass}
+      MODELCOMPASS_LOG_LEVEL: ${MODELCOMPASS_LOG_LEVEL:-INFO}
+      MODELCOMPASS_HEALTH_MONITOR_ENABLED: ${MODELCOMPASS_HEALTH_MONITOR_ENABLED:-true}
+      MODELCOMPASS_HEALTH_MONITOR_CONCURRENCY: ${MODELCOMPASS_HEALTH_MONITOR_CONCURRENCY:-4}
+      MODELCOMPASS_HEALTH_MONITOR_POLL_SECONDS: ${MODELCOMPASS_HEALTH_MONITOR_POLL_SECONDS:-5}
+    ports:
+      - "${MODELCOMPASS_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/model-compass/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  db_data:

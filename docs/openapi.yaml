@@ -1,0 +1,941 @@
+openapi: 3.1.0
+info:
+  title: ModelCompass API
+  version: 0.5.0
+  description: ModelCompass v1 contract for self-contained model profiles. Each profile includes model settings and its upstream connection. The service does not proxy model requests.
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local deployment with a shared host or service root
+security: []
+tags:
+  - name: model profiles
+  - name: model health
+  - name: system
+paths:
+  /model-compass/healthz:
+    get:
+      tags: [system]
+      summary: Check service and database health
+      operationId: healthCheck
+      responses:
+        "200":
+          description: Service and database are available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          description: Database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /model-compass/api/v1/model-profiles:
+    get:
+      tags: [model profiles]
+      summary: List model profile summaries
+      operationId: listModelProfiles
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Keyword"
+        - $ref: "#/components/parameters/Enabled"
+        - $ref: "#/components/parameters/ModelType"
+        - $ref: "#/components/parameters/Protocol"
+      responses:
+        "200":
+          description: Model profile summary page without secrets or large JSON fields
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelProfileList"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    post:
+      tags: [model profiles]
+      summary: Create a self-contained model profile
+      operationId: createModelProfile
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModelProfileCreate"
+      responses:
+        "201":
+          description: Created profile or the original profile for an idempotent replay
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotency-Replayed:
+              $ref: "#/components/headers/IdempotencyReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelProfile"
+        "409":
+          description: Idempotency key was used with a different request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /model-compass/api/v1/model-profiles/{profile_id}:
+    parameters:
+      - $ref: "#/components/parameters/ProfileIdPath"
+    get:
+      tags: [model profiles]
+      summary: Get a model profile for management
+      operationId: getModelProfile
+      responses:
+        "200":
+          description: Complete profile including its enabled state
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelProfile"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    patch:
+      tags: [model profiles]
+      summary: Update or toggle a model profile
+      operationId: updateModelProfile
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModelProfilePatch"
+      responses:
+        "200":
+          description: Updated profile with an incremented revision
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelProfile"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          description: Current revision does not match If-Match
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [model profiles]
+      summary: Delete a model profile
+      operationId: deleteModelProfile
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          description: Current revision does not match If-Match
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /model-compass/api/v1/model-profiles/{profile_id}/runtime-config:
+    parameters:
+      - $ref: "#/components/parameters/ProfileIdPath"
+    get:
+      tags: [model profiles]
+      summary: Get the resolved runtime configuration for an enabled profile
+      operationId: getModelProfileRuntimeConfig
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Complete runtime configuration for direct upstream access
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelProfileRuntimeConfig"
+        "304":
+          description: Runtime configuration is unchanged for If-None-Match
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "404":
+          description: Profile does not exist or is disabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /model-compass/api/v1/model-profiles/health-checks:
+    post:
+      tags: [model health]
+      summary: Probe an unsaved model profile draft without persisting state
+      operationId: testModelProfileDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DraftHealthCheckRequest"
+      responses:
+        "200":
+          description: Probe result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthProbeResult"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /model-compass/api/v1/model-profiles/health-summary:
+    get:
+      tags: [model health]
+      summary: Count model profiles by current health status
+      operationId: getModelHealthOverview
+      responses:
+        "200":
+          description: Health status counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthOverview"
+  /model-compass/api/v1/model-profiles/{profile_id}/health:
+    get:
+      tags: [model health]
+      summary: Get health status and monitor policy of a model profile
+      operationId: getModelProfileHealth
+      parameters:
+        - $ref: "#/components/parameters/ProfileIdPath"
+      responses:
+        "200":
+          description: Health summary
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthSummaryRead"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /model-compass/api/v1/model-profiles/{profile_id}/health-monitor:
+    patch:
+      tags: [model health]
+      summary: Update monitor policy using independent health_revision ETag
+      operationId: updateModelHealthMonitor
+      parameters:
+        - $ref: "#/components/parameters/ProfileIdPath"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HealthMonitorPatch"
+      responses:
+        "200":
+          description: Updated health summary
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthSummaryRead"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          description: health_revision precondition failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /model-compass/api/v1/model-profiles/{profile_id}/health-checks:
+    post:
+      tags: [model health]
+      summary: Run an immediate health check on a saved model profile
+      operationId: runModelProfileHealthCheck
+      parameters:
+        - $ref: "#/components/parameters/ProfileIdPath"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileHealthCheckRequest"
+      responses:
+        "200":
+          description: Recorded health check result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthCheckRead"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: A health check is already running for this profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    get:
+      tags: [model health]
+      summary: List paginated health check history for a model profile
+      operationId: listModelProfileHealthChecks
+      parameters:
+        - $ref: "#/components/parameters/ProfileIdPath"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/HealthStatus"
+      responses:
+        "200":
+          description: Health check history page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthCheckList"
+        "404":
+          $ref: "#/components/responses/NotFound"
+components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Keyword:
+      name: keyword
+      in: query
+      description: Matches profile name, upstream model ID, or provider.
+      schema:
+        type: string
+        maxLength: 255
+    Enabled:
+      name: enabled
+      in: query
+      schema:
+        type: boolean
+    ModelType:
+      name: model_type
+      in: query
+      schema:
+        $ref: "#/components/schemas/ModelType"
+    Protocol:
+      name: protocol
+      in: query
+      schema:
+        $ref: "#/components/schemas/Protocol"
+    ProfileIdPath:
+      name: profile_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IfMatch:
+      name: If-Match
+      in: header
+      description: Optional revision ETag, for example "3", or *.
+      schema:
+        type: string
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      description: Return 304 when the current revision ETag matches.
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: Replays profile creation for the same key and normalized payload.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: ^[A-Za-z0-9._:-]+$
+  headers:
+    ETag:
+      description: Quoted current profile revision.
+      schema:
+        type: string
+        pattern: ^"[1-9][0-9]*"$
+    Location:
+      description: Canonical URL of the created model profile.
+      schema:
+        type: string
+    IdempotencyReplayed:
+      description: Whether the response returned an existing profile for a repeated key.
+      schema:
+        type: string
+        enum: ["true", "false"]
+  responses:
+    NotFound:
+      description: Model profile not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ValidationError:
+      description: Input or domain validation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    ModelType:
+      type: string
+      enum: [llm, multimodal_llm, embedding, rerank, asr, tts]
+    Protocol:
+      type: string
+      enum:
+        - openai.chat_completions
+        - openai.responses
+        - openai.embeddings
+        - jina.rerank
+        - openai.audio_transcriptions
+        - openai.audio_speech
+    AuthType:
+      type: string
+      enum: [bearer, none]
+      default: bearer
+    NullableString:
+      anyOf:
+        - type: string
+        - type: "null"
+      default: null
+    StringMap:
+      type: object
+      additionalProperties:
+        type: string
+      default: {}
+    JSONObject:
+      type: object
+      additionalProperties: true
+      default: {}
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          $ref: "#/components/schemas/JSONObject"
+    Health:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        database:
+          type: string
+          enum: [up, down]
+    ProfileConnection:
+      type: object
+      required: [provider, base_url]
+      properties:
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 64
+        base_url:
+          type: string
+          format: uri
+          maxLength: 1024
+        api_key:
+          type: string
+          default: ""
+          description: Required to be non-empty for bearer authentication. Stored and returned in plaintext.
+        auth_type:
+          $ref: "#/components/schemas/AuthType"
+        headers:
+          $ref: "#/components/schemas/StringMap"
+        timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 600
+          default: 60
+        max_retries:
+          type: integer
+          minimum: 0
+          maximum: 10
+          default: 2
+    ProfileConnectionPatch:
+      type: object
+      minProperties: 1
+      properties:
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 64
+        base_url:
+          type: string
+          format: uri
+          maxLength: 1024
+        api_key:
+          type: string
+        auth_type:
+          $ref: "#/components/schemas/AuthType"
+        headers:
+          $ref: "#/components/schemas/StringMap"
+        timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 600
+        max_retries:
+          type: integer
+          minimum: 0
+          maximum: 10
+    ModelProfileCreate:
+      type: object
+      required: [name, model, model_type, protocol, connection]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        description:
+          $ref: "#/components/schemas/NullableString"
+        model:
+          type: string
+          minLength: 1
+          maxLength: 255
+        model_type:
+          $ref: "#/components/schemas/ModelType"
+        protocol:
+          $ref: "#/components/schemas/Protocol"
+        connection:
+          $ref: "#/components/schemas/ProfileConnection"
+        default_params:
+          $ref: "#/components/schemas/JSONObject"
+        capabilities:
+          $ref: "#/components/schemas/JSONObject"
+        metadata:
+          $ref: "#/components/schemas/JSONObject"
+        enabled:
+          type: boolean
+          default: true
+    ModelProfilePatch:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        description:
+          $ref: "#/components/schemas/NullableString"
+        model:
+          type: string
+          minLength: 1
+          maxLength: 255
+        model_type:
+          $ref: "#/components/schemas/ModelType"
+        protocol:
+          $ref: "#/components/schemas/Protocol"
+        connection:
+          $ref: "#/components/schemas/ProfileConnectionPatch"
+        default_params:
+          $ref: "#/components/schemas/JSONObject"
+        capabilities:
+          $ref: "#/components/schemas/JSONObject"
+        metadata:
+          $ref: "#/components/schemas/JSONObject"
+        enabled:
+          type: boolean
+    ModelProfileRuntimeConfig:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - model
+        - model_type
+        - protocol
+        - endpoint
+        - connection
+        - default_params
+        - capabilities
+        - metadata
+        - revision
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          $ref: "#/components/schemas/NullableString"
+        model:
+          type: string
+        model_type:
+          $ref: "#/components/schemas/ModelType"
+        protocol:
+          $ref: "#/components/schemas/Protocol"
+        endpoint:
+          type: string
+          pattern: ^/
+        connection:
+          $ref: "#/components/schemas/ProfileConnection"
+        default_params:
+          $ref: "#/components/schemas/JSONObject"
+        capabilities:
+          $ref: "#/components/schemas/JSONObject"
+        metadata:
+          $ref: "#/components/schemas/JSONObject"
+        revision:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ModelProfile:
+      allOf:
+        - $ref: "#/components/schemas/ModelProfileRuntimeConfig"
+        - type: object
+          required: [enabled]
+          properties:
+            enabled:
+              type: boolean
+    ModelProfileSummary:
+      type: object
+      required:
+        - id
+        - name
+        - model
+        - model_type
+        - protocol
+        - endpoint
+        - provider
+        - health
+        - enabled
+        - revision
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        model:
+          type: string
+        model_type:
+          $ref: "#/components/schemas/ModelType"
+        protocol:
+          $ref: "#/components/schemas/Protocol"
+        endpoint:
+          type: string
+          pattern: ^/
+        provider:
+          type: string
+        health:
+          $ref: "#/components/schemas/ProfileHealthBrief"
+        enabled:
+          type: boolean
+        revision:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ModelProfileList:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelProfileSummary"
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+    HealthStatus:
+      type: string
+      enum: [unknown, healthy, degraded, unhealthy]
+    ProbeMode:
+      type: string
+      enum: [connectivity, model]
+      default: model
+    ProfileHealthBrief:
+      type: object
+      required:
+        - status
+        - checked_at
+        - latency_ms
+        - stale
+        - revision_outdated
+        - monitor_enabled
+      properties:
+        status:
+          $ref: "#/components/schemas/HealthStatus"
+        checked_at:
+          type: [string, "null"]
+          format: date-time
+        latency_ms:
+          type: [integer, "null"]
+        stale:
+          type: boolean
+        revision_outdated:
+          type: boolean
+        monitor_enabled:
+          type: boolean
+    DraftHealthCheckRequest:
+      type: object
+      required: [config]
+      properties:
+        config:
+          $ref: "#/components/schemas/ModelProfileCreate"
+        mode:
+          $ref: "#/components/schemas/ProbeMode"
+        timeout_seconds:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 30
+          default: null
+    HealthProbeResult:
+      type: object
+      required: [mode, status, latency_ms, http_status, error_code, message, checked_at]
+      properties:
+        mode:
+          $ref: "#/components/schemas/ProbeMode"
+        status:
+          $ref: "#/components/schemas/HealthStatus"
+        latency_ms:
+          type: integer
+        http_status:
+          type: [integer, "null"]
+        error_code:
+          type: [string, "null"]
+        message:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+    ProfileHealthCheckRequest:
+      type: object
+      properties:
+        mode:
+          $ref: "#/components/schemas/ProbeMode"
+    HealthCheckRead:
+      type: object
+      required:
+        - id
+        - profile_id
+        - trigger_type
+        - mode
+        - profile_revision
+        - status
+        - started_at
+        - finished_at
+        - latency_ms
+        - http_status
+        - error_code
+        - error_message
+      properties:
+        id:
+          type: string
+        profile_id:
+          type: string
+        trigger_type:
+          type: string
+        mode:
+          $ref: "#/components/schemas/ProbeMode"
+        profile_revision:
+          type: integer
+        status:
+          $ref: "#/components/schemas/HealthStatus"
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        latency_ms:
+          type: integer
+        http_status:
+          type: [integer, "null"]
+        error_code:
+          type: [string, "null"]
+        error_message:
+          type: [string, "null"]
+    HealthCheckList:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HealthCheckRead"
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+    HealthMonitorPatch:
+      type: object
+      minProperties: 1
+      properties:
+        monitor_enabled:
+          type: boolean
+        interval_seconds:
+          type: integer
+          minimum: 30
+          maximum: 86400
+        timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 30
+        failure_threshold:
+          type: integer
+          minimum: 1
+          maximum: 10
+        params_override:
+          $ref: "#/components/schemas/JSONObject"
+    HealthSummaryRead:
+      type: object
+      required:
+        - profile_id
+        - monitor_enabled
+        - interval_seconds
+        - timeout_seconds
+        - failure_threshold
+        - params_override
+        - status
+        - last_checked_at
+        - last_success_at
+        - next_check_at
+        - last_checked_revision
+        - last_latency_ms
+        - last_http_status
+        - last_error_code
+        - last_error_message
+        - consecutive_failures
+        - consecutive_successes
+        - health_revision
+        - stale
+        - revision_outdated
+        - created_at
+        - updated_at
+      properties:
+        profile_id:
+          type: string
+        monitor_enabled:
+          type: boolean
+        interval_seconds:
+          type: integer
+        timeout_seconds:
+          type: integer
+        failure_threshold:
+          type: integer
+        params_override:
+          $ref: "#/components/schemas/JSONObject"
+        status:
+          $ref: "#/components/schemas/HealthStatus"
+        last_checked_at:
+          type: [string, "null"]
+          format: date-time
+        last_success_at:
+          type: [string, "null"]
+          format: date-time
+        next_check_at:
+          type: [string, "null"]
+          format: date-time
+        last_checked_revision:
+          type: [integer, "null"]
+        last_latency_ms:
+          type: [integer, "null"]
+        last_http_status:
+          type: [integer, "null"]
+        last_error_code:
+          type: [string, "null"]
+        last_error_message:
+          type: [string, "null"]
+        consecutive_failures:
+          type: integer
+        consecutive_successes:
+          type: integer
+        health_revision:
+          type: integer
+        stale:
+          type: boolean
+        revision_outdated:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    HealthOverview:
+      type: object
+      required: [total, healthy, degraded, unhealthy, unknown]
+      properties:
+        total:
+          type: integer
+        healthy:
+          type: integer
+        degraded:
+          type: integer
+        unhealthy:
+          type: integer
+        unknown:
+          type: integer
